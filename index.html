@@ -1,0 +1,966 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Kingdom of Note 0.01 Stable</title>
+  <style>
+    :root {
+      --paper: #f3efdf;
+      --paper-2: #fffdf6;
+      --paper-3: #e8e0c8;
+      --ink: #141414;
+      --navy: #17243d;
+      --navy-2: #243756;
+      --red: #7e2020;
+      --gold: #a67821;
+      --green: #315d3b;
+      --gray: #6a6a6a;
+      --line: #d9d0b6;
+      --blue-line: rgba(82, 118, 171, 0.18);
+      --shadow: rgba(0,0,0,0.16);
+    }
+
+    * { box-sizing: border-box; }
+
+    body {
+      margin: 0;
+      height: 100vh;
+      overflow: hidden;
+      color: var(--ink);
+      font-family: system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", "Noto Sans KR", "Malgun Gothic", sans-serif;
+      background-color: var(--paper);
+      background-image:
+        linear-gradient(var(--blue-line) 1px, transparent 1px),
+        linear-gradient(90deg, rgba(126, 32, 32, 0.16) 1px, transparent 1px);
+      background-size: 100% 28px, 86px 100%;
+      user-select: none;
+    }
+
+    .app {
+      height: 100vh;
+      display: grid;
+      grid-template-rows: 52px 1fr 174px;
+      grid-template-columns: 1fr 330px;
+      grid-template-areas:
+        "top top"
+        "map right"
+        "bottom right";
+    }
+
+    .top-bar {
+      grid-area: top;
+      display: grid;
+      grid-template-columns: 280px 1fr auto;
+      align-items: center;
+      gap: 14px;
+      padding: 0 18px;
+      background: rgba(255, 253, 246, 0.97);
+      border-bottom: 1px solid var(--ink);
+      box-shadow: 0 2px 10px rgba(0,0,0,0.08);
+      z-index: 10;
+    }
+
+    .title-block h1 {
+      margin: 0;
+      font-size: 15px;
+      letter-spacing: 1.4px;
+      color: var(--navy);
+      font-family: Georgia, "Times New Roman", serif;
+    }
+    .title-block .subtitle {
+      font-size: 10px;
+      color: var(--gray);
+      letter-spacing: 0.4px;
+    }
+
+    .resource-strip {
+      display: flex;
+      align-items: center;
+      gap: 12px;
+      font-size: 12px;
+      font-weight: 700;
+      white-space: nowrap;
+    }
+    .res {
+      border-left: 1px solid var(--line);
+      padding-left: 10px;
+    }
+    .res b { color: var(--navy); }
+    .res.gold b { color: var(--gold); }
+    .res.food b { color: var(--green); }
+    .res.iron b { color: #606064; }
+    .res.ap b { color: var(--red); }
+
+    button {
+      font-family: inherit;
+      border: 1px solid var(--ink);
+      background: var(--paper-2);
+      color: var(--ink);
+      padding: 7px 10px;
+      font-size: 12px;
+      font-weight: 800;
+      cursor: pointer;
+      transition: background 0.08s, color 0.08s, transform 0.08s;
+    }
+    button:hover:not(:disabled) { background: var(--navy); color: white; }
+    button:active:not(:disabled) { transform: translateY(1px); }
+    button:disabled { opacity: 0.38; cursor: not-allowed; }
+    .btn-primary { background: var(--navy); color: white; }
+    .btn-danger { background: var(--red); color: white; }
+    .btn-small { padding: 5px 7px; font-size: 11px; }
+
+    .map-area {
+      grid-area: map;
+      position: relative;
+      overflow: hidden;
+      background:
+        radial-gradient(circle at 35% 20%, rgba(255,255,255,0.42), transparent 28%),
+        rgba(246, 241, 224, 0.55);
+    }
+
+    .campaign-map {
+      position: absolute;
+      inset: 0;
+      min-width: 100%;
+      min-height: 100%;
+    }
+
+    .route-layer {
+      position: absolute;
+      inset: 0;
+      width: 100%;
+      height: 100%;
+      pointer-events: none;
+      z-index: 1;
+    }
+
+    .node {
+      position: absolute;
+      width: 190px;
+      min-height: 92px;
+      padding: 10px 12px;
+      border: 1px solid var(--ink);
+      background: rgba(255, 253, 246, 0.96);
+      box-shadow: 4px 4px 0 rgba(0,0,0,0.08);
+      cursor: pointer;
+      z-index: 3;
+    }
+    .node:hover { outline: 2px solid var(--navy); outline-offset: 2px; }
+    .node.selected { outline: 3px solid var(--gold); outline-offset: 3px; }
+    .node.enemy { border-color: var(--red); }
+    .node.player { border-color: var(--navy); }
+    .node.neutral { border-color: #777; }
+
+    .node .tag {
+      display: inline-block;
+      padding: 2px 6px;
+      margin-bottom: 6px;
+      font-size: 9px;
+      font-weight: 900;
+      border: 1px solid currentColor;
+      color: var(--gray);
+      letter-spacing: 0.5px;
+    }
+    .node.enemy .tag { color: var(--red); background: rgba(126,32,32,0.06); }
+    .node.player .tag { color: var(--navy); background: rgba(23,36,61,0.06); }
+    .node.neutral .tag { color: #666; background: rgba(0,0,0,0.04); }
+    .node-title { font-size: 13px; font-weight: 900; color: var(--ink); margin-bottom: 5px; }
+    .node-detail { font-size: 11px; line-height: 1.45; color: #3d3d3d; }
+
+    .legion-token {
+      position: absolute;
+      width: 38px;
+      height: 38px;
+      border-radius: 50%;
+      background: var(--navy);
+      color: white;
+      border: 2px solid white;
+      box-shadow: 0 0 0 2px var(--ink), 0 5px 12px rgba(0,0,0,0.28);
+      display: flex;
+      justify-content: center;
+      align-items: center;
+      font-size: 12px;
+      font-weight: 900;
+      z-index: 6;
+      cursor: pointer;
+    }
+    .legion-token.selected { background: var(--gold); color: #111; }
+
+    .right-panel {
+      grid-area: right;
+      display: grid;
+      grid-template-rows: 210px 1fr;
+      border-left: 1px solid var(--ink);
+      background: rgba(255, 253, 246, 0.95);
+      z-index: 4;
+    }
+    .panel-section { border-bottom: 1px solid var(--line); padding: 12px; overflow: hidden; }
+    .panel-title {
+      font-family: Georgia, "Times New Roman", serif;
+      font-weight: 900;
+      font-size: 13px;
+      color: var(--navy);
+      letter-spacing: 0.6px;
+      border-bottom: 1px solid var(--ink);
+      padding-bottom: 6px;
+      margin-bottom: 9px;
+    }
+    .intel-lines { font-size: 12px; line-height: 1.6; }
+    .intel-lines b { color: var(--navy); }
+
+    .chronicle-list {
+      height: calc(100% - 30px);
+      overflow-y: auto;
+      padding-right: 4px;
+      font-size: 11px;
+      line-height: 1.58;
+    }
+    .log-entry {
+      border-left: 2px solid var(--line);
+      padding: 5px 0 5px 9px;
+      margin: 0 0 7px 0;
+      background: rgba(255,255,255,0.42);
+    }
+    .log-entry.important { border-left-color: var(--navy); font-weight: 700; }
+    .log-entry.bad { border-left-color: var(--red); }
+    .log-entry.good { border-left-color: var(--green); }
+    .log-date { color: var(--red); font-weight: 900; }
+
+    .bottom-panel {
+      grid-area: bottom;
+      display: grid;
+      grid-template-columns: 220px 240px 1fr;
+      border-top: 1px solid var(--ink);
+      background: rgba(255,253,246,0.97);
+      z-index: 5;
+    }
+    .orders, .recruit, .oob { padding: 10px; border-right: 1px solid var(--line); overflow: hidden; }
+    .orders { display: flex; flex-direction: column; gap: 7px; }
+    .recruit-grid {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 6px;
+      margin-top: 8px;
+    }
+    .recruit-card {
+      padding: 6px;
+      font-size: 11px;
+      min-height: 47px;
+      text-align: left;
+      background: #fffdf7;
+    }
+    .recruit-card span { display: block; color: #666; font-size: 10px; font-weight: 500; }
+
+    .oob-header {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      margin-bottom: 9px;
+      font-size: 12px;
+      font-weight: 900;
+    }
+    .card-grid {
+      display: grid;
+      grid-template-columns: repeat(10, minmax(72px, 1fr));
+      gap: 6px;
+      height: 116px;
+    }
+    .unit-card {
+      min-width: 70px;
+      border: 1px solid var(--ink);
+      background: #fff;
+      padding: 6px;
+      display: flex;
+      flex-direction: column;
+      justify-content: space-between;
+      box-shadow: 2px 2px 0 rgba(0,0,0,0.06);
+    }
+    .unit-card.empty { border: 1px dashed #aaa; background: rgba(255,255,255,0.35); box-shadow: none; }
+    .unit-name { font-size: 11px; font-weight: 900; line-height: 1.2; }
+    .unit-type { font-size: 9px; color: #666; }
+    .unit-stat { display: flex; justify-content: space-between; font-size: 10px; font-weight: 900; border-top: 1px solid #ddd; padding-top: 3px; }
+
+    .modal-backdrop {
+      position: fixed;
+      inset: 0;
+      background: rgba(9, 12, 20, 0.68);
+      display: none;
+      justify-content: center;
+      align-items: center;
+      z-index: 100;
+    }
+    .battle-modal {
+      width: 610px;
+      max-height: 82vh;
+      background: var(--paper-2);
+      border: 3px double var(--ink);
+      box-shadow: 0 18px 60px rgba(0,0,0,0.38);
+    }
+    .modal-head {
+      background: var(--navy);
+      color: white;
+      padding: 10px 14px;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      font-weight: 900;
+      font-size: 13px;
+    }
+    .modal-body {
+      padding: 14px;
+      font-size: 12px;
+      line-height: 1.7;
+      max-height: 430px;
+      overflow-y: auto;
+    }
+    .report-line { border-left: 2px solid var(--line); padding: 4px 0 4px 9px; margin-bottom: 7px; }
+    .report-line.result { border-left-color: var(--red); font-weight: 900; background: rgba(126,32,32,0.04); }
+    .report-line.good { border-left-color: var(--green); }
+
+    .end-screen {
+      position: fixed;
+      inset: 0;
+      display: none;
+      justify-content: center;
+      align-items: center;
+      flex-direction: column;
+      background: rgba(23,36,61,0.96);
+      color: white;
+      z-index: 110;
+      text-align: center;
+      padding: 30px;
+    }
+    .end-screen.defeat { background: rgba(126,32,32,0.96); }
+    .end-screen h2 { font-family: Georgia, serif; font-size: 34px; letter-spacing: 1px; margin: 0 0 10px; }
+    .end-screen p { max-width: 620px; line-height: 1.7; }
+
+    @media (max-width: 1100px) {
+      .app { grid-template-columns: 1fr 290px; }
+      .card-grid { grid-template-columns: repeat(5, minmax(72px, 1fr)); overflow-y: auto; }
+      .bottom-panel { grid-template-columns: 190px 220px 1fr; }
+    }
+  </style>
+</head>
+<body>
+<div class="app">
+  <header class="top-bar">
+    <div class="title-block">
+      <h1>KINGDOM OF NOTE</h1>
+      <div class="subtitle">0.01 STABLE · YEAR ZERO WAR PROTOTYPE</div>
+    </div>
+    <div class="resource-strip">
+      <span class="res"><span id="dateLabel">0년 1월</span></span>
+      <span class="res ap">AP <b id="apLabel">10/10</b></span>
+      <span class="res gold">금 <b id="goldLabel">60</b></span>
+      <span class="res food">식량 <b id="foodLabel">80</b></span>
+      <span class="res iron">철 <b id="ironLabel">20</b></span>
+      <span class="res">목표 <b id="objectiveLabel">중앙 기지 탈환</b></span>
+    </div>
+    <button class="btn-primary" onclick="endTurn()">턴 종료</button>
+  </header>
+
+  <main class="map-area" id="mapArea">
+    <div class="campaign-map" id="campaignMap">
+      <svg class="route-layer" viewBox="0 0 1000 660" preserveAspectRatio="none">
+        <line x1="500" y1="540" x2="500" y2="330" stroke="#555" stroke-width="2" stroke-dasharray="6,6" />
+        <line x1="500" y1="330" x2="500" y2="115" stroke="#555" stroke-width="2" stroke-dasharray="6,6" />
+        <line x1="500" y1="330" x2="250" y2="330" stroke="#777" stroke-width="2" stroke-dasharray="6,6" />
+        <line x1="500" y1="330" x2="750" y2="330" stroke="#777" stroke-width="2" stroke-dasharray="6,6" />
+        <line x1="500" y1="540" x2="250" y2="330" stroke="#aaa" stroke-width="1.5" stroke-dasharray="5,7" />
+        <line x1="500" y1="540" x2="750" y2="330" stroke="#aaa" stroke-width="1.5" stroke-dasharray="5,7" />
+      </svg>
+      <div id="nodesLayer"></div>
+      <div id="tokensLayer"></div>
+    </div>
+  </main>
+
+  <aside class="right-panel">
+    <section class="panel-section">
+      <div class="panel-title">작전 정보</div>
+      <div class="intel-lines" id="intelPanel"></div>
+    </section>
+    <section class="panel-section" style="border-bottom:0;">
+      <div class="panel-title">연대기</div>
+      <div class="chronicle-list" id="chronicleList"></div>
+    </section>
+  </aside>
+
+  <section class="bottom-panel">
+    <div class="orders">
+      <div class="panel-title" style="margin-bottom:2px;">명령</div>
+      <button id="moveBtn" onclick="moveSelectedLegion()">선택 거점으로 이동</button>
+      <button id="attackBtn" class="btn-danger" onclick="attackHere()">현 위치 공격</button>
+      <button id="restBtn" onclick="recoverUnit()">보급 정비</button>
+      <button id="createLegionBtn" onclick="createLegion()">새 군단 창설</button>
+    </div>
+    <div class="recruit">
+      <div class="panel-title" style="margin-bottom:2px;">모집</div>
+      <div class="recruit-grid" id="recruitGrid"></div>
+    </div>
+    <div class="oob">
+      <div class="oob-header">
+        <span id="legionTitle">세자 직속군</span>
+        <span>전투력 <b id="powerLabel">0</b> · 기동 <b id="mobilityLabel">0</b> · 슬롯 <b id="slotLabel">0/10</b></span>
+      </div>
+      <div class="card-grid" id="cardGrid"></div>
+    </div>
+  </section>
+</div>
+
+<div class="modal-backdrop" id="battleBackdrop">
+  <div class="battle-modal">
+    <div class="modal-head">
+      <span>전술 자동전투 보고서</span>
+      <button class="btn-small" onclick="closeBattleModal()">닫기</button>
+    </div>
+    <div class="modal-body" id="battleReport"></div>
+  </div>
+</div>
+
+<div class="end-screen" id="endScreen">
+  <h2 id="endTitle">VICTORY</h2>
+  <p id="endText"></p>
+  <button onclick="location.reload()">다시 시작</button>
+</div>
+
+<script>
+  // =====================================================
+  // KINGDOM OF NOTE 0.01 STABLE
+  // Single-file prototype: map, 10-card legions, D20 combat, chronicle.
+  // =====================================================
+
+  const MAX_AP = 10;
+  const MAX_SLOTS = 10;
+  const BATTLE_DC = 14;
+
+  let state = {
+    year: 0,
+    month: 1,
+    ap: 10,
+    gold: 60,
+    food: 80,
+    iron: 20,
+    selectedNodeId: "base",
+    selectedLegionId: 1,
+    nextLegionId: 2,
+    gameOver: false,
+    chronicle: []
+  };
+
+  const nodes = {
+    base: {
+      id: "base", name: "공책 전진기지", owner: "player", terrain: "요새", defense: 2,
+      x: 500, y: 540, routes: ["center", "mine", "farm"],
+      income: { gold: 0, food: 12, iron: 0 }, desc: "노트 가문의 북방 작전 본부. 함락되면 전선이 붕괴된다."
+    },
+    mine: {
+      id: "mine", name: "서쪽 철광산", owner: "neutral", terrain: "광산", defense: 2,
+      x: 250, y: 330, routes: ["base", "center"],
+      income: { gold: 12, food: 0, iron: 8 }, desc: "공성병과 방패병을 준비하려면 반드시 필요한 광산 거점."
+    },
+    farm: {
+      id: "farm", name: "동쪽 곡창지", owner: "neutral", terrain: "곡창", defense: 1,
+      x: 750, y: 330, routes: ["base", "center"],
+      income: { gold: 4, food: 22, iron: 0 }, desc: "장기전과 보급 정비를 책임지는 식량 거점."
+    },
+    center: {
+      id: "center", name: "중앙 지워진 기지", owner: "enemy", terrain: "폐성", defense: 3,
+      x: 500, y: 330, routes: ["base", "mine", "farm", "north"],
+      income: { gold: 8, food: 8, iron: 2 }, desc: "이레이저 족에게 점령된 핵심 거점. 1차 목표다."
+    },
+    north: {
+      id: "north", name: "이레이저 전초기지", owner: "enemy", terrain: "먼지평원", defense: 2,
+      x: 500, y: 115, routes: ["center"],
+      income: { gold: 0, food: 0, iron: 0 }, desc: "북방의 적 전초기지. 0.01에서는 최종 보너스 목표다."
+    }
+  };
+
+  const unitRegistry = {
+    general: { key:"general", name:"세자", type:"지휘관", power:2, mobility:2, cost:{gold:0, food:0, iron:0}, desc:"군단 지휘관. 전투 판정 +3은 별도로 적용된다." },
+    militia: { key:"militia", name:"민병", type:"보병", power:1, mobility:3, cost:{gold:8, food:6, iron:0}, desc:"싸고 빠른 기본 병력." },
+    spear: { key:"spear", name:"연필 창병", type:"창병", power:2, mobility:2, cost:{gold:14, food:8, iron:4}, desc:"돌격병 상대로 상성 보정." },
+    archer: { key:"archer", name:"클립 궁병", type:"궁병", power:2, mobility:2, cost:{gold:16, food:8, iron:2}, desc:"보병 상대로 안정적인 사격 지원." },
+    shield: { key:"shield", name:"제본 방패병", type:"방패병", power:3, mobility:1, cost:{gold:22, food:10, iron:8}, desc:"노트 가문 고유 방어병. 대실패 피해를 늦게 받는다." },
+    siege: { key:"siege", name:"자 공성대", type:"공성병", power:1, mobility:1, cost:{gold:30, food:12, iron:12}, desc:"거점 방어도를 낮추는 느린 공성 병력." }
+  };
+
+  const enemyUnitRegistry = {
+    rubber: { name:"고무 전사대", type:"보병", power:2 },
+    dust: { name:"먼지 투척병", type:"궁병", power:2 },
+    delete: { name:"말소 돌격병", type:"돌격병", power:3 }
+  };
+
+  let legions = [
+    { id:1, name:"세자 직속군", location:"base", previous:"base", units:[cloneUnit("general"), cloneUnit("militia"), cloneUnit("militia"), cloneUnit("spear"), cloneUnit("archer"), cloneUnit("shield")] }
+  ];
+
+  let garrisons = {
+    center: [ cloneEnemy("rubber"), cloneEnemy("rubber"), cloneEnemy("dust"), cloneEnemy("delete") ],
+    north: [ cloneEnemy("rubber"), cloneEnemy("dust"), cloneEnemy("delete"), cloneEnemy("delete") ],
+    mine: [],
+    farm: []
+  };
+
+  function cloneUnit(key) { return JSON.parse(JSON.stringify(unitRegistry[key])); }
+  function cloneEnemy(key) { return JSON.parse(JSON.stringify(enemyUnitRegistry[key])); }
+
+  function dateText() { return `${state.year}년 ${state.month}월`; }
+
+  function addLog(text, kind="") {
+    state.chronicle.unshift({ date: dateText(), text, kind });
+    if (state.chronicle.length > 80) state.chronicle.pop();
+  }
+
+  function getSelectedLegion() { return legions.find(l => l.id === state.selectedLegionId) || legions[0]; }
+  function getNode(id) { return nodes[id]; }
+
+  function legionPower(legion) {
+    return legion.units.reduce((sum, u) => sum + u.power, 0);
+  }
+
+  function legionMobility(legion) {
+    if (!legion || legion.units.length === 0) return 0;
+    return Math.min(...legion.units.map(u => u.mobility));
+  }
+
+  function moveCost(legion) {
+    const mob = legionMobility(legion);
+    return Math.max(1, 5 - mob);
+  }
+
+  function recruitCostText(cost) {
+    return `금${cost.gold}/식${cost.food}/철${cost.iron}`;
+  }
+
+  function canAfford(cost) {
+    return state.gold >= cost.gold && state.food >= cost.food && state.iron >= cost.iron;
+  }
+
+  function pay(cost) {
+    state.gold -= cost.gold; state.food -= cost.food; state.iron -= cost.iron;
+  }
+
+  function ownerText(owner) {
+    if (owner === "player") return "노트 가문";
+    if (owner === "enemy") return "이레이저 족";
+    return "중립";
+  }
+
+  function render() {
+    document.getElementById("dateLabel").textContent = dateText();
+    document.getElementById("apLabel").textContent = `${state.ap}/${MAX_AP}`;
+    document.getElementById("goldLabel").textContent = state.gold;
+    document.getElementById("foodLabel").textContent = state.food;
+    document.getElementById("ironLabel").textContent = state.iron;
+    document.getElementById("objectiveLabel").textContent = nodes.center.owner === "player" ? "북방 전초기지 파괴" : "중앙 기지 탈환";
+
+    renderNodes();
+    renderTokens();
+    renderIntel();
+    renderRecruit();
+    renderOOB();
+    renderLogs();
+    updateButtons();
+  }
+
+  function renderNodes() {
+    const layer = document.getElementById("nodesLayer");
+    layer.innerHTML = "";
+    Object.values(nodes).forEach(n => {
+      const el = document.createElement("div");
+      el.className = `node ${n.owner === "player" ? "player" : n.owner === "enemy" ? "enemy" : "neutral"} ${state.selectedNodeId === n.id ? "selected" : ""}`;
+      el.style.left = `calc(${n.x / 10}% - 95px)`;
+      el.style.top = `calc(${n.y / 6.6}% - 46px)`;
+      el.onclick = () => { state.selectedNodeId = n.id; render(); };
+      const enemyCount = (garrisons[n.id] || []).length;
+      el.innerHTML = `
+        <div class="tag">${ownerText(n.owner)}</div>
+        <div class="node-title">${n.name}</div>
+        <div class="node-detail">지형: ${n.terrain} · 방어도: ${n.defense}<br>주둔 적군: ${enemyCount}카드</div>
+      `;
+      layer.appendChild(el);
+    });
+  }
+
+  function renderTokens() {
+    const layer = document.getElementById("tokensLayer");
+    layer.innerHTML = "";
+    legions.forEach((l, idx) => {
+      const n = nodes[l.location];
+      const token = document.createElement("div");
+      token.className = `legion-token ${l.id === state.selectedLegionId ? "selected" : ""}`;
+      token.style.left = `calc(${n.x / 10}% + ${idx * 12 - 12}px)`;
+      token.style.top = `calc(${n.y / 6.6}% + 44px)`;
+      token.textContent = `L${l.id}`;
+      token.title = l.name;
+      token.onclick = (e) => { e.stopPropagation(); state.selectedLegionId = l.id; state.selectedNodeId = l.location; render(); };
+      layer.appendChild(token);
+    });
+  }
+
+  function renderIntel() {
+    const node = nodes[state.selectedNodeId];
+    const legion = getSelectedLegion();
+    const hereLegions = legions.filter(l => l.location === node.id).map(l => l.name).join(", ") || "없음";
+    const enemies = garrisons[node.id] || [];
+    const routeNames = node.routes.map(r => nodes[r].name).join(" / ");
+    document.getElementById("intelPanel").innerHTML = `
+      <div><b>${node.name}</b></div>
+      <div>소유: ${ownerText(node.owner)}</div>
+      <div>지형: ${node.terrain}</div>
+      <div>방어도: ${node.defense}</div>
+      <div>연결: ${routeNames}</div>
+      <div>아군 군단: ${hereLegions}</div>
+      <div>적 카드: ${enemies.length ? enemies.map(e => e.name).join(", ") : "없음"}</div>
+      <hr style="border:0;border-top:1px dashed var(--line);margin:8px 0;">
+      <div><b>${legion.name}</b></div>
+      <div>현재 위치: ${nodes[legion.location].name}</div>
+      <div>이동 비용: ${moveCost(legion)} AP</div>
+      <div style="margin-top:6px;color:#555;">${node.desc}</div>
+    `;
+  }
+
+  function renderRecruit() {
+    const box = document.getElementById("recruitGrid");
+    const legion = getSelectedLegion();
+    const loc = nodes[legion.location];
+    box.innerHTML = "";
+    ["militia", "spear", "archer", "shield", "siege"].forEach(key => {
+      const u = unitRegistry[key];
+      const btn = document.createElement("button");
+      btn.className = "recruit-card";
+      btn.innerHTML = `${u.name}<span>${recruitCostText(u.cost)}</span>`;
+      btn.title = u.desc;
+      btn.disabled = loc.owner !== "player" || legion.units.length >= MAX_SLOTS || !canAfford(u.cost);
+      btn.onclick = () => recruitUnit(key);
+      box.appendChild(btn);
+    });
+  }
+
+  function renderOOB() {
+    const legion = getSelectedLegion();
+    const grid = document.getElementById("cardGrid");
+    document.getElementById("legionTitle").textContent = `${legion.name} · ${nodes[legion.location].name}`;
+    document.getElementById("powerLabel").textContent = legionPower(legion);
+    document.getElementById("mobilityLabel").textContent = legionMobility(legion);
+    document.getElementById("slotLabel").textContent = `${legion.units.length}/${MAX_SLOTS}`;
+    grid.innerHTML = "";
+    for (let i = 0; i < MAX_SLOTS; i++) {
+      const card = document.createElement("div");
+      const u = legion.units[i];
+      if (!u) {
+        card.className = "unit-card empty";
+        card.innerHTML = `<div class="unit-name" style="color:#888;">빈 슬롯</div>`;
+      } else {
+        card.className = "unit-card";
+        card.innerHTML = `
+          <div>
+            <div class="unit-name">${u.name}</div>
+            <div class="unit-type">${u.type}</div>
+          </div>
+          <div class="unit-stat"><span>전 ${u.power}</span><span>기 ${u.mobility}</span></div>
+        `;
+      }
+      grid.appendChild(card);
+    }
+  }
+
+  function renderLogs() {
+    const list = document.getElementById("chronicleList");
+    list.innerHTML = "";
+    state.chronicle.forEach(log => {
+      const div = document.createElement("div");
+      div.className = `log-entry ${log.kind}`;
+      div.innerHTML = `<span class="log-date">[${log.date}]</span> ${log.text}`;
+      list.appendChild(div);
+    });
+  }
+
+  function updateButtons() {
+    const legion = getSelectedLegion();
+    const selected = nodes[state.selectedNodeId];
+    const here = selected.id === legion.location;
+    const adjacent = nodes[legion.location].routes.includes(selected.id);
+    const enemiesHere = (garrisons[legion.location] || []).length > 0;
+    document.getElementById("moveBtn").disabled = state.gameOver || !adjacent || state.ap < moveCost(legion);
+    document.getElementById("attackBtn").disabled = state.gameOver || !enemiesHere || state.ap < 4;
+    document.getElementById("restBtn").disabled = state.gameOver || nodes[legion.location].owner !== "player" || state.ap < 3 || legion.units.length >= MAX_SLOTS;
+    document.getElementById("createLegionBtn").disabled = state.gameOver || state.ap < 2 || state.gold < 25;
+  }
+
+  function recruitUnit(key) {
+    const legion = getSelectedLegion();
+    const u = unitRegistry[key];
+    if (legion.units.length >= MAX_SLOTS) return;
+    if (nodes[legion.location].owner !== "player") return;
+    if (!canAfford(u.cost)) return;
+    pay(u.cost);
+    legion.units.push(cloneUnit(key));
+    addLog(`${legion.name}에 ${u.name} 1카드가 편입되었다.`, "important");
+    render();
+  }
+
+  function createLegion() {
+    if (state.ap < 2 || state.gold < 25) return;
+    state.ap -= 2;
+    state.gold -= 25;
+    const id = state.nextLegionId++;
+    legions.push({ id, name:`제${id}군단`, location:"base", previous:"base", units:[cloneUnit("general")] });
+    state.selectedLegionId = id;
+    state.selectedNodeId = "base";
+    addLog(`왕국 본부에서 제${id}군단이 창설되었다. 아직은 지휘관 1카드뿐인 작은 군단이다.`, "important");
+    render();
+  }
+
+  function moveSelectedLegion() {
+    const legion = getSelectedLegion();
+    const target = nodes[state.selectedNodeId];
+    const current = nodes[legion.location];
+    const cost = moveCost(legion);
+    if (!current.routes.includes(target.id) || state.ap < cost) return;
+    state.ap -= cost;
+    legion.previous = legion.location;
+    legion.location = target.id;
+    addLog(`${legion.name}이 ${current.name}에서 ${target.name}으로 진군했다.`, "important");
+
+    if (target.owner === "neutral" && (garrisons[target.id] || []).length === 0) {
+      target.owner = "player";
+      addLog(`${target.name}이 노트 가문의 통제 아래 들어왔다.`, "good");
+    }
+    render();
+  }
+
+  function recoverUnit() {
+    const legion = getSelectedLegion();
+    if (nodes[legion.location].owner !== "player" || state.ap < 3 || legion.units.length >= MAX_SLOTS) return;
+    state.ap -= 3;
+    const cost = { gold: 8, food: 8, iron: 0 };
+    if (canAfford(cost)) {
+      pay(cost);
+      legion.units.push(cloneUnit("militia"));
+      addLog(`${legion.name}이 보급 정비를 마치고 민병 1카드를 보충했다.`, "good");
+    } else {
+      addLog(`보급 정비를 시도했으나 자원이 부족했다.`, "bad");
+    }
+    render();
+  }
+
+  function attackHere() {
+    const legion = getSelectedLegion();
+    const loc = nodes[legion.location];
+    const enemies = garrisons[legion.location] || [];
+    if (enemies.length === 0 || state.ap < 4) return;
+    state.ap -= 4;
+
+    const report = [];
+    const myPower = legionPower(legion);
+    const enemyPower = enemies.reduce((sum, e) => sum + e.power, 0);
+    const dice = Math.floor(Math.random() * 20) + 1;
+    const commander = 3;
+    const terrainBonus = getTerrainBonus(legion, loc);
+    const counterBonus = getCounterBonus(legion.units, enemies);
+    const hasSiege = legion.units.some(u => u.key === "siege");
+    const siegeBonus = hasSiege ? 2 : (loc.defense > 0 ? -2 : 0);
+    const defensePenalty = loc.defense;
+    const comparison = getComparisonBonus(myPower, enemyPower);
+    const final = dice + commander + myPower + terrainBonus + counterBonus + siegeBonus + comparison - enemyPower - defensePenalty;
+
+    report.push([`교전 개시: ${legion.name}이 ${loc.name}의 적 주둔군과 맞붙었다.`, "result"]);
+    report.push([`아군 카드 전투력 ${myPower}, 적 카드 전투력 ${enemyPower}.`, ""]);
+    report.push([`보정: 지휘관 +${commander}, 지형 ${terrainBonus >= 0 ? "+" : ""}${terrainBonus}, 상성 ${counterBonus >= 0 ? "+" : ""}${counterBonus}, 공성 ${siegeBonus >= 0 ? "+" : ""}${siegeBonus}, 전력비 ${comparison >= 0 ? "+" : ""}${comparison}, 방어도 -${defensePenalty}.`, ""]);
+    report.push([`D20 결과: ${dice}. 최종 판정값: ${final}. 목표 DC: ${BATTLE_DC}.`, ""]);
+
+    let outcome;
+    if (dice === 1) outcome = "criticalFail";
+    else if (dice === 20) outcome = "legendary";
+    else if (final >= BATTLE_DC + 5) outcome = "majorWin";
+    else if (final >= BATTLE_DC) outcome = "win";
+    else if (final >= BATTLE_DC - 4) outcome = "partialFail";
+    else outcome = "fail";
+
+    applyBattleOutcome(outcome, legion, loc, enemies, report, dice, final);
+    showBattleReport(report);
+    evaluateGame();
+    render();
+  }
+
+  function getTerrainBonus(legion, loc) {
+    let bonus = 0;
+    if (loc.terrain === "요새" && loc.owner === "player") bonus += 2;
+    if (loc.terrain === "폐성" && legion.units.some(u => u.key === "archer")) bonus += 1;
+    if (loc.terrain === "광산" && legion.units.some(u => u.key === "shield")) bonus += 1;
+    if (loc.terrain === "먼지평원") bonus -= 1;
+    return bonus;
+  }
+
+  function getCounterBonus(allies, enemies) {
+    let bonus = 0;
+    const hasSpear = allies.some(u => u.key === "spear");
+    const hasArcher = allies.some(u => u.key === "archer");
+    const hasShield = allies.some(u => u.key === "shield");
+    const enemyCharger = enemies.some(e => e.type === "돌격병");
+    const enemyInfantry = enemies.some(e => e.type === "보병");
+    if (hasSpear && enemyCharger) bonus += 2;
+    if (hasArcher && enemyInfantry) bonus += 1;
+    if (hasShield && enemyCharger) bonus += 1;
+    return bonus;
+  }
+
+  function getComparisonBonus(myPower, enemyPower) {
+    if (myPower >= enemyPower * 1.5) return 3;
+    if (myPower > enemyPower) return 1;
+    if (myPower < enemyPower) return -2;
+    return 0;
+  }
+
+  function removeAllyCards(legion, count, report) {
+    for (let i = 0; i < count; i++) {
+      const idx = findRemovableUnitIndex(legion.units);
+      if (idx === -1) return;
+      const [dead] = legion.units.splice(idx, 1);
+      report.push([`손실: ${dead.name} 1카드가 괴멸했다.`, "result"]);
+    }
+  }
+
+  function findRemovableUnitIndex(units) {
+    let idx = units.findIndex(u => u.key !== "general" && u.key !== "shield");
+    if (idx !== -1) return idx;
+    idx = units.findIndex(u => u.key !== "general");
+    return idx;
+  }
+
+  function removeEnemyCards(locId, count, report) {
+    const enemies = garrisons[locId] || [];
+    for (let i = 0; i < count && enemies.length > 0; i++) {
+      const dead = enemies.shift();
+      report.push([`적 손실: ${dead.name} 1카드가 말소되었다.`, "good"]);
+    }
+  }
+
+  function captureIfCleared(loc, report) {
+    if ((garrisons[loc.id] || []).length === 0) {
+      loc.owner = "player";
+      report.push([`${loc.name}이 노트 가문의 깃발 아래 들어왔다.`, "good"]);
+      addLog(`${loc.name}이 탈환되었다. 지워졌던 선 하나가 다시 그어졌다.`, "good");
+    }
+  }
+
+  function applyBattleOutcome(outcome, legion, loc, enemies, report, dice, final) {
+    if (outcome === "criticalFail") {
+      report.push([`자연 1. 대실패. 공성 사다리가 엉뚱한 외벽에 걸렸고 전열이 먼지 속에서 무너졌다.`, "result"]);
+      removeAllyCards(legion, 2, report);
+      legion.location = legion.previous;
+      addLog(`${loc.name} 전투에서 자연 1이 나왔다. 병사들은 이 날을 ‘위대한 헛공성’이라 불렀다.`, "bad");
+      return;
+    }
+    if (outcome === "legendary") {
+      report.push([`자연 20. 전설적 승리. 제본 방패병들은 먼지 속에서도 찢기지 않았다.`, "good"]);
+      garrisons[loc.id] = [];
+      captureIfCleared(loc, report);
+      addLog(`${loc.name}에서 자연 20의 승리가 기록되었다. 후대의 기록관들은 이를 ‘첫 줄의 기적’이라 불렀다.`, "good");
+      return;
+    }
+    if (outcome === "majorWin") {
+      report.push([`대승. 적 전열은 완전히 흐트러졌다.`, "good"]);
+      removeEnemyCards(loc.id, 3, report);
+      captureIfCleared(loc, report);
+      return;
+    }
+    if (outcome === "win") {
+      report.push([`승리. 아군은 적 방어선을 밀어냈다.`, "good"]);
+      removeEnemyCards(loc.id, 2, report);
+      captureIfCleared(loc, report);
+      return;
+    }
+    if (outcome === "partialFail") {
+      report.push([`부분 패배. 돌파는 실패했지만 적에게도 피해를 입혔다.`, "result"]);
+      removeAllyCards(legion, 1, report);
+      removeEnemyCards(loc.id, 1, report);
+      legion.location = legion.previous;
+      addLog(`${loc.name} 공격은 실패했지만 적 주둔군 일부를 깎아냈다.`, "bad");
+      return;
+    }
+    report.push([`패배. 아군은 공세 종말점에 도달해 후퇴했다.`, "result"]);
+    removeAllyCards(legion, 1, report);
+    legion.location = legion.previous;
+    addLog(`${loc.name} 공격이 실패했다. ${legion.name}은 이전 거점으로 후퇴했다.`, "bad");
+  }
+
+  function showBattleReport(lines) {
+    const box = document.getElementById("battleReport");
+    box.innerHTML = "";
+    lines.forEach(([text, kind]) => {
+      const div = document.createElement("div");
+      div.className = `report-line ${kind}`;
+      div.innerHTML = text;
+      box.appendChild(div);
+    });
+    document.getElementById("battleBackdrop").style.display = "flex";
+  }
+
+  function closeBattleModal() { document.getElementById("battleBackdrop").style.display = "none"; }
+
+  function endTurn() {
+    if (state.gameOver) return;
+    Object.values(nodes).forEach(n => {
+      if (n.owner === "player") {
+        state.gold += n.income.gold;
+        state.food += n.income.food;
+        state.iron += n.income.iron;
+      }
+    });
+    enemyReinforcement();
+    advanceDate();
+    state.ap = MAX_AP;
+    addLog(`새 달이 밝았다. 왕국 보급 문서가 갱신되었다.`, "");
+    evaluateGame();
+    render();
+  }
+
+  function advanceDate() {
+    state.month++;
+    if (state.month > 12) { state.month = 1; state.year++; }
+  }
+
+  function enemyReinforcement() {
+    if (nodes.center.owner !== "player" && (garrisons.center || []).length < 5) {
+      garrisons.center.push(cloneEnemy("rubber"));
+      addLog(`이레이저 족이 중앙 지워진 기지에 고무 전사대 1카드를 증원했다.`, "bad");
+    }
+    if (nodes.center.owner === "player" && nodes.north.owner !== "player" && (garrisons.north || []).length < 6) {
+      garrisons.north.push(cloneEnemy("delete"));
+      addLog(`북쪽 전초기지에서 말소 돌격병이 집결하고 있다.`, "bad");
+    }
+  }
+
+  function evaluateGame() {
+    const allDead = legions.length === 0 || legions.every(l => l.units.length === 0 || l.units.every(u => u.key === "general"));
+    if (allDead) return endGame(false, "세자군의 전투 카드가 모두 소멸했다. 북방 전선은 지워졌다.");
+    if (nodes.north.owner === "player") return endGame(true, "이레이저 전초기지가 무너졌다. 0년 전쟁의 첫 장이 노트 가문의 승리로 기록되었다.");
+    if (nodes.center.owner === "player" && !state.centerCelebrated) {
+      state.centerCelebrated = true;
+      addLog(`1차 목표 달성. 중앙 지워진 기지가 탈환되었다. 이제 북방 전초기지를 압박할 수 있다.`, "good");
+    }
+  }
+
+  function endGame(victory, text) {
+    if (state.gameOver) return;
+    state.gameOver = true;
+    const screen = document.getElementById("endScreen");
+    screen.className = victory ? "end-screen" : "end-screen defeat";
+    document.getElementById("endTitle").textContent = victory ? "CAMPAIGN VICTORY" : "CAMPAIGN DEFEAT";
+    document.getElementById("endText").textContent = text;
+    screen.style.display = "flex";
+  }
+
+  function init() {
+    addLog(`킹덤 오브 노트의 세자가 북방 전선으로 파견되었다. 아직 이 전쟁에는 이름이 없었다.`, "important");
+    addLog(`목표: 중앙 지워진 기지를 탈환하고, 가능하다면 이레이저 전초기지를 파괴하라.`, "important");
+    render();
+  }
+
+  init();
+</script>
+</body>
+</html>
